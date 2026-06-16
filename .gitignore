@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Ícones do PWA gerados em runtime por imgconvert/web/icons.py
+imgconvert/web/static/icon-*.png
+
+# Saídas de conversão / temporários
+convertidas/
+*.log
+
+# macOS
+.DS_Store

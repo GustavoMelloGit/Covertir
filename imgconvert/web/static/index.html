@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>imgconvert — Conversor de Imagens</title>
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#181c26" />
+<link rel="icon" href="/icon-192.png" />
+<style>
+  :root {
+    --bg: #181c26; --panel: #222838; --panel2: #2b3247; --text: #e8ecf4;
+    --muted: #93a0bd; --accent: #2e6ec8; --accent2: #3f8ae0;
+    --ok: #4caf78; --skip: #b9a23e; --fail: #d9605a; --border: #36405c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--border);
+          border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .field { margin-bottom: 16px; }
+  input[type=text], select {
+    width: 100%; padding: 10px 12px; border-radius: 9px; color: var(--text);
+    background: var(--panel2); border: 1px solid var(--border); font-size: 14px;
+  }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .row > .field { flex: 1; min-width: 140px; }
+  .checks { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  .check input { width: 16px; height: 16px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+    padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { background: var(--accent2); }
+  button:disabled { opacity: .5; cursor: default; }
+  .pick { display: flex; gap: 8px; }
+  .pick input { flex: 1; }
+  button.sec {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 0 14px; font-size: 13px; font-weight: 500; white-space: nowrap;
+  }
+  button.sec:hover { background: #353d54; }
+  .bar { height: 10px; background: var(--panel2); border-radius: 6px;
+         overflow: hidden; margin: 14px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent2);
+               transition: width .15s; }
+  .counts { display: flex; gap: 18px; font-size: 14px; flex-wrap: wrap; }
+  .counts b { font-weight: 700; }
+  .c-ok { color: var(--ok); } .c-skip { color: var(--skip); } .c-fail { color: var(--fail); }
+  .log { margin-top: 14px; max-height: 260px; overflow: auto; font-size: 13px;
+         background: var(--panel2); border-radius: 9px; border: 1px solid var(--border); }
+  .log div { padding: 5px 12px; border-bottom: 1px solid var(--border);
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log .s-ok::before { content: "✓ "; color: var(--ok); }
+  .log .s-skipped::before { content: "– "; color: var(--skip); }
+  .log .s-failed { color: var(--fail); }
+  .log .s-failed::before { content: "✗ "; }
+  .err { color: var(--fail); margin-top: 10px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Conversor de Imagens</h1>
+  <p class="sub">Converte fotos em lote (NEF/RAW e formatos comuns) usando o mesmo
+     mecanismo da linha de comando. Tudo roda localmente no seu Mac.</p>
+
+  <div class="card">
+    <div class="field">
+      <label>Pasta(s) ou arquivo(s) de entrada</label>
+      <div class="pick">
+        <input id="inputs" type="text"
+               placeholder="/Volumes/NIKON D5200/DCIM/100N1___" />
+        <button class="sec" id="pick-folder" type="button">Pasta…</button>
+        <button class="sec" id="pick-files" type="button">Arquivos…</button>
+      </div>
+      <div class="hint">Clique em “Pasta…” ou “Arquivos…” para abrir o Finder, ou
+        cole o caminho. Vários caminhos: separe por “;”.</div>
+    </div>
+
+    <div class="field">
+      <label>Pasta de saída</label>
+      <div class="pick">
+        <input id="out" type="text" value="~/Desktop/convertidas" />
+        <button class="sec" id="pick-out" type="button">Pasta…</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Converter para</label>
+        <select id="target"></select>
+      </div>
+      <div class="field">
+        <label>Qualidade (JPEG/WebP)</label>
+        <input id="quality" type="text" value="90" />
+      </div>
+      <div class="field">
+        <label>Processos paralelos (0 = todos)</label>
+        <input id="jobs" type="text" value="0" />
+      </div>
+    </div>
+
+    <div class="field checks">
+      <span class="check"><input id="recursive" type="checkbox" checked />
+        <label style="margin:0">Incluir subpastas</label></span>
+      <span class="check"><input id="overwrite" type="checkbox" />
+        <label style="margin:0">Sobrescrever existentes</label></span>
+      <span class="check"><input id="metadata" type="checkbox" checked />
+        <label style="margin:0">Preservar metadados (EXIF/GPS/data)</label></span>
+    </div>
+
+    <button id="go">Converter</button>
+    <div id="error" class="err hidden"></div>
+  </div>
+
+  <div id="progress" class="card hidden">
+    <div class="counts">
+      <span class="c-ok">Convertidos: <b id="n-ok">0</b></span>
+      <span class="c-skip">Ignorados: <b id="n-skip">0</b></span>
+      <span class="c-fail">Falhas: <b id="n-fail">0</b></span>
+    </div>
+    <div class="bar"><div id="barfill"></div></div>
+    <div id="status" class="hint"></div>
+    <div id="log" class="log"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Registra o service worker (necessário para instalar como PWA).
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+// Popula os formatos de saída disponíveis a partir do core.
+fetch("/api/formats").then((r) => r.json()).then((d) => {
+  const sel = $("target");
+  (d.writable || []).forEach((ext) => {
+    const o = document.createElement("option");
+    o.value = ext; o.textContent = ext.toUpperCase();
+    if (ext === "jpeg") o.selected = true;
+    sel.appendChild(o);
+  });
+}).catch(() => {});
+
+function parseInputs(raw) {
+  return raw.split(/[;\n]+/).map((s) => s.trim()).filter(Boolean);
+}
+
+// Seletor nativo (Finder) — o servidor abre o diálogo e devolve o caminho real.
+async function pick(kind, target, joinMultiple) {
+  try {
+    const r = await fetch("/api/pick?kind=" + kind);
+    const d = await r.json();
+    if (d.unsupported) return showError("Seletor nativo indisponível neste sistema. Cole o caminho manualmente.");
+    if (d.cancelled || !d.paths || !d.paths.length) return;
+    target.value = joinMultiple ? d.paths.join("; ") : d.paths[0];
+    $("error").classList.add("hidden");
+  } catch (e) {
+    showError("Não foi possível abrir o seletor: " + (e.message || e));
+  }
+}
+
+$("pick-folder").addEventListener("click", () => pick("folder", $("inputs"), false));
+$("pick-files").addEventListener("click", () => pick("files", $("inputs"), true));
+$("pick-out").addEventListener("click", () => pick("out_folder", $("out"), false));
+
+$("go").addEventListener("click", convert);
+
+async function convert() {
+  const inputs = parseInputs($("inputs").value);
+  const out_dir = $("out").value.trim();
+  const target = $("target").value;
+  $("error").classList.add("hidden");
+
+  if (!inputs.length) return showError("Informe ao menos uma pasta ou arquivo de entrada.");
+  if (!out_dir) return showError("Informe a pasta de saída.");
+
+  const body = {
+    inputs, out_dir, target,
+    quality: parseInt($("quality").value) || 90,
+    jobs: parseInt($("jobs").value) || 0,
+    recursive: $("recursive").checked,
+    overwrite: $("overwrite").checked,
+    keep_metadata: $("metadata").checked,
+  };
+
+  $("go").disabled = true;
+  $("progress").classList.remove("hidden");
+  $("log").innerHTML = "";
+  let nOk = 0, nSkip = 0, nFail = 0, total = 0;
+  $("n-ok").textContent = "0"; $("n-skip").textContent = "0"; $("n-fail").textContent = "0";
+  $("barfill").style.width = "0";
+  $("status").textContent = "Iniciando…";
+
+  try {
+    const resp = await fetch("/api/convert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok && resp.headers.get("content-type")?.includes("application/json")) {
+      const e = await resp.json();
+      throw new Error(e.error || "Erro no servidor");
+    }
+    // Lê o stream NDJSON linha a linha.
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        const msg = JSON.parse(line);
+        if (msg.type === "result") {
+          if (msg.status === "ok") nOk++;
+          else if (msg.status === "skipped") nSkip++;
+          else nFail++;
+          $("n-ok").textContent = nOk;
+          $("n-skip").textContent = nSkip;
+          $("n-fail").textContent = nFail;
+          addLog(msg);
+          const done = nOk + nSkip + nFail;
+          $("status").textContent = `Processados ${done} arquivo(s)…`;
+        } else if (msg.type === "summary") {
+          if (msg.error) { showError(msg.error); break; }
+          total = msg.total;
+          $("barfill").style.width = "100%";
+          $("status").textContent =
+            `Concluído: ${msg.ok} convertido(s), ${msg.skipped} ignorado(s), ` +
+            `${msg.failed} falha(s). Saída em: ${msg.out_dir}`;
+        }
+      }
+    }
+  } catch (err) {
+    showError(err.message || String(err));
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+function addLog(msg) {
+  const div = document.createElement("div");
+  div.className = "s-" + msg.status;
+  const name = msg.src.split("/").pop();
+  if (msg.status === "ok") div.textContent = `${name} → ${msg.dest}`;
+  else div.textContent = `${msg.src} — ${msg.reason || ""}`;
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function showError(text) {
+  const e = $("error");
+  e.textContent = text;
+  e.classList.remove("hidden");
+}
+</script>
+</body>
+</html>
